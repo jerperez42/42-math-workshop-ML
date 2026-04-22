@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Tractability</title>
+    <style>
+        body { font-family: monospace; }
+        .highlight { color: green; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h3>Tractability : the issue with combinations</h3>
+
+    <label>Complexity (x^n):</label>
+    <input type="number" id="x" value="2" oninput="compute()"> ^
+    <input type="number" id="n" value="40" oninput="compute()">
+    <div id="result_c">= 10^something</div>
+
+    <br><br>
+
+    <label>Resources:</label><br>
+    Count:
+    <select id="count" oninput="compute()"></select><br>
+    Ops/sec:
+    <select id="ops" oninput="compute()"></select><br>
+    Time:
+    <select id="time" oninput="compute()"></select><br>
+
+    <br>
+
+    <div id="result_r">= C * O * T = </div>
+    <div id="result">Tractable?</div>
+</div>
+
+<div style="font-size: 0.9em; color: #444; margin-top: 6px;">
+Combinatorial problems may require exploring up to <b>xⁿ</b> configurations
+in the worst case.
+
+
+However, many practical problems exhibit <b>structure</b>:
+constraints, symmetries, or regularities that reduce the number of relevant
+configurations.
+
+
+Approximation and optimization methods exploit this structure to avoid
+exhaustive search, effectively reducing the explored space far below xⁿ.
+
+
+→ Key question: how much can the search space be reduced without losing
+the properties required for a correct or useful solution?
+
+</div>
+
+<script>
+const MAGNITUDES = [
+    // COUNTS
+    { label: "Atoms in Universe", class: 'v', m: 1, e: 80 },
+    { label: "Atoms on Earth", class: 'v', m: 1, e: 49 },
+    { label: "Computers on Earth", class: 'v', m: 1, e: 10 },
+    { label: "Computers in a datacenter", class: 'v', m: 1, e: 5 },
+    { label: "Single Computer", class: 'v', m: 1, e: 0 },
+
+    // OPERATIONS (Ops/Sec)
+    { label: "Supercomputer", class: 'o', m: 1, e: 18 },
+    { label: "Standard Computer", class: 'o', m: 1, e: 10 },
+    { label: "1 Op/Sec", class: 'o', m: 1, e: 0 },
+
+    // TIME (Seconds)
+    { label: "Sun Lifetime", class: 't', m: 3, e: 17 },
+    { label: "Age of Universe", class: 't', m: 4, e: 17 },
+    { label: "One Life", class: 't', m: 2.5, e: 9 },
+    { label: "One Year", class: 't', m: 3, e: 7 },
+    { label: "One Hour", class: 't', m: 3.6, e: 3 },
+    { label: "One Second", class: 't', m: 1, e: 0 }
+];
+
+// Populate selects
+function init() {
+    MAGNITUDES.forEach((m, i) => {
+        let opt = `<option value="${i}">${m.label}</option>`;
+        if (m.class === 'v') document.getElementById("count").innerHTML += opt;
+        if (m.class === 'o') document.getElementById("ops").innerHTML += opt;
+        if (m.class === 't') document.getElementById("time").innerHTML += opt;
+    });
+}
+
+function log10_magnitude(m, e) {
+    return Math.log10(m) + e;
+}
+
+function compute() {
+    let x = parseFloat(document.getElementById("x").value);
+    let n = parseFloat(document.getElementById("n").value);
+
+    // Complexity in log10
+    let complexity_log = n * Math.log10(x);
+
+    // Resources
+    let count = MAGNITUDES[document.getElementById("count").value];
+    let ops = MAGNITUDES[document.getElementById("ops").value];
+    let time = MAGNITUDES[document.getElementById("time").value];
+
+    let resources_log_arr = [
+        log10_magnitude(count.m, count.e), 
+        log10_magnitude(ops.m, ops.e), 
+        log10_magnitude(time.m, time.e)]
+
+    let resources_log = resources_log_arr.reduce((a, b) => a + b, 0.0);
+
+    let out = "";
+
+    out = `Complexity ≈ 10^${complexity_log.toFixed(2)} = ${complexity_log.toFixed(2)} (log10)<br>`;
+
+    document.getElementById("result_c").innerHTML = out;
+
+    out = `Resources ≈ (${resources_log_arr[0].toFixed(2)} + ${resources_log_arr[1].toFixed(2)} + ${resources_log_arr[2].toFixed(2)}) (log10)`
+    out += ` = ${resources_log.toFixed(2)} (log10)<br><br>`;
+
+    document.getElementById("result_r").innerHTML = out;
+
+    if (resources_log >= complexity_log) {
+        out = `<span style="color:green">CAN BRUTE FORCE</span>`;
+    } else if (resources_log + 3 >= complexity_log) {
+        out = `<span style="color:black">MAY BRUTE FORCE</span>`;
+    } else {
+        out = `<span style="color:red">CANNOT BRUTE FORCE</span>`;
+    }
+    document.getElementById("result").innerHTML = out;
+}
+
+init();
+compute();
+
+</script>
+
+</body>
+</html>

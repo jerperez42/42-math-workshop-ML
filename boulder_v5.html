@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mountain Boulder Simulation</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<button id="visionBtn" style="
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  padding: 10px 15px;
+  font-size: 14px;
+  z-index: 10;
+">
+  Boulder Vision: OFF
+</button>
+
+<select id="mountainSelect" style="
+  position: absolute;
+  top: 60px;
+  left: 20px;
+  padding: 8px;
+  z-index: 10;
+">
+</select>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+//boulderVision
+let boulderVision = false;
+
+const visionBtn = document.getElementById('visionBtn');
+
+visionBtn.addEventListener('click', () => {
+  boulderVision = !boulderVision;
+  visionBtn.textContent = `Boulder Vision: ${boulderVision ? 'ON' : 'OFF'}`;
+});
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function drawBoulderVision() {
+  const range = 80; // how far the boulder "sees"
+  const len = range;
+  const step = 2;
+
+  ctx.beginPath();
+
+  for (let dx = -range; dx <= range; dx += step) {
+    let worldX = boulder.x + dx;
+    let worldY = f(worldX);
+
+    // transform into local view (centered on boulder)
+    let screenX = canvas.width / 2 + dx;
+    let screenY = canvas.height / 2 + (worldY - boulder.y);
+
+    if (dx === -range) ctx.moveTo(screenX, screenY);
+    else ctx.lineTo(screenX, screenY);
+  }
+
+  ctx.strokeStyle = '#00ffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // --- draw local tangent at contact ---
+  const contactX = boulder.x;
+  const contactY = f(contactX);
+
+  const slope = df(contactX);
+  const angle = Math.atan(slope);
+
+  // tangent direction
+  const tx = Math.cos(angle);
+  const ty = Math.sin(angle);
+
+
+
+  // convert contact point to screen space
+  const screenCX = canvas.width / 2;
+  const screenCY = canvas.height / 2 + (contactY - boulder.y);
+
+  // draw tangent centered at contact point
+  ctx.beginPath();
+  ctx.moveTo(
+    screenCX - tx * len,
+    screenCY - ty * len
+  );
+  ctx.lineTo(
+    screenCX + tx * len,
+    screenCY + ty * len
+  );
+
+  ctx.strokeStyle = '#ff0';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // draw boulder at center
+  ctx.beginPath();
+  ctx.arc(canvas.width/2, canvas.height/2, boulder.r, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+}
+
+let currentMountain = "Valley";
+
+const mountains = {
+  "Valley": (x) => -0.002 * (x - canvas.width/2) ** 2 + 500,
+
+  "Barren Plateau": (x) => {
+    const center = canvas.width / 2;
+
+    const pitCenter = center;
+    const pitWidth = 30;              // narrow pit
+    const pitDepth = 120;             // how deep
+
+    const dx = x - pitCenter;
+
+    return 350 + pitDepth * Math.exp(-(dx * dx) / (2 * pitWidth * pitWidth));
+  },
+
+  "Local Minima": (x) =>
+    300 + 100 * Math.sin(x * 0.01) + 50 * Math.sin(x * 0.03) + 0 * Math.sin(x * 0.001) - 0.002 * (x - canvas.width/2) ** 2,
+
+  "Living": (x) => {
+    const center = canvas.width / 2;
+
+    // time in seconds
+    const t = performance.now() * 0.001;
+
+    // pit moves left/right
+    const shift_x = Math.sin(t * 0.42);
+
+    // pit moves left/right
+    const shift_f = Math.sin(t * 0.1337 + 42);
+
+    const shift_k = Math.sin(t * 1.23);
+
+    return (-0.002 * (x - canvas.width/2 + shift_x * 150) ** 2 + 500) * shift_f
+    + (1 - shift_f) * (300 + shift_k * 100 * Math.sin(x * 0.01) + 50 * Math.sin(x * 0.03) + 0 * Math.sin(x * 0.001) - 0.002 * (x - canvas.width/2) ** 2);
+  },
+
+  "Steps": (x) => {
+    return 10 * Math.floor(-0.001 * (x - canvas.width/2) ** 2) + 500;
+  },
+
+  "Three Minima": (x) => {
+    const center = canvas.width / 2;
+
+    const pitCenter1 = center / 2;
+    const pitCenter2 = pitCenter1 * 3;
+    const pitWidth = 20;              // narrow pit
+    const pitDepth = 120;             // how deep
+
+    const dx1 = x - pitCenter1;
+    const dx2 = x - pitCenter2;
+
+    return 350 
+      + pitDepth * Math.exp(-(dx1 * dx1) / (2 * pitWidth * pitWidth))
+      + pitDepth * Math.exp(-(dx2 * dx2) / (2 * pitWidth * pitWidth))
+      - 0.0008 * (x - canvas.width/2) ** 2;
+  },
+
+  "Bounded": (x) => {
+    const left = canvas.width * 0.2;
+    const right = canvas.width * 0.6;
+
+    if (x < left || x > right) {
+      return canvas.height + 1000; // effectively "no ground"
+    }
+
+    return -0.002 * (x - canvas.width/2) ** 2 + 500;
+  }
+}
+
+const select = document.getElementById('mountainSelect');
+
+Object.keys(mountains).forEach(name => {
+  const option = document.createElement('option');
+  option.value = name;
+  option.textContent = name;
+  select.appendChild(option);
+});
+
+select.value = currentMountain;
+
+select.addEventListener('change', () => {
+  currentMountain = select.value;
+
+  // reset boulder nicely
+  boulder.x = canvas.width / 2;
+  boulder.y = f(boulder.x) - boulder.r;
+  boulder.vx = 0;
+  boulder.vy = 0;
+});
+
+
+
+function f(x) {
+  return mountains[currentMountain](x);
+}
+
+// Derivative for slope
+function df(x) {
+  const h = 0.5; // small step
+  return (f(x + h) - f(x - h)) / (2 * h);
+}
+
+// const ini_x = (canvas.width / 2) * 0.3;
+// const ini_r = 10;
+// const ini_y = f(ini_x) - r;
+
+let boulder = {
+  x: (canvas.width / 2),
+  y: f((canvas.width / 2)) - 10,
+  vx: 0,
+  vy: 0,
+  r: 10,
+  drag: 0.01,
+  initialized: false
+};
+
+let gravity = 0.3;
+
+canvas.addEventListener('mousedown', (e) => {
+  const dx = e.clientX - boulder.x;
+  const dy = e.clientY - boulder.y;
+  if (Math.sqrt(dx*dx + dy*dy) < boulder.r + 5) {
+    boulder.initialized = true;
+  }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (boulder.initialized) {
+    boulder.x = e.clientX;
+    boulder.y = e.clientY;
+    boulder.vx = 0;
+    boulder.vy = 0;
+  }
+});
+
+canvas.addEventListener('mouseup', () => {
+  boulder.initialized = false;
+});
+
+canvas.addEventListener('mouseleave', () => {
+  boulder.initialized = false;
+});
+
+function update() {
+  if (boulder.initialized) return;
+
+  // --- 1. APPLY GRAVITY ALWAYS ---
+  boulder.vy += gravity;
+
+  // air drag
+  boulder.vx *= (1 - boulder.drag);
+  boulder.vy *= (1 - boulder.drag * 0.5);
+
+  // integrate position
+  boulder.x += boulder.vx;
+  boulder.y += boulder.vy;
+
+  // --- 2. COLLISION WITH SURFACE ---
+  const surfaceY = f(boulder.x) - boulder.r;
+
+  if (boulder.y >= surfaceY) {
+    // snap to surface
+    boulder.y = surfaceY;
+
+    // compute surface normal
+    const slope = df(boulder.x);
+    const angle = Math.atan(slope);
+
+    const nx = -Math.sin(angle);
+    const ny = Math.cos(angle);
+
+    // remove velocity into the surface
+    const vNormal = boulder.vx * nx + boulder.vy * ny;
+
+    if (vNormal > 0) {
+      boulder.vx -= vNormal * nx;
+      boulder.vy -= vNormal * ny;
+    }
+
+    // --- 3. APPLY SLOPE FRICTION ---
+    const tx = Math.cos(angle);
+    const ty = Math.sin(angle);
+
+    const vTangent = boulder.vx * tx + boulder.vy * ty;
+
+    const friction = boulder.drag * vTangent;
+
+    boulder.vx -= friction * tx;
+    boulder.vy -= friction * ty;
+  }
+}
+
+function drawMountain() {
+  ctx.beginPath();
+  for (let x = 0; x < canvas.width; x++) {
+    let y = f(x);
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.lineTo(canvas.width, canvas.height);
+  ctx.lineTo(0, canvas.height);
+  ctx.closePath();
+
+  ctx.fillStyle = '#2e8b57';
+  ctx.fill();
+}
+
+function drawBoulder() {
+  ctx.beginPath();
+  ctx.arc(boulder.x, boulder.y, boulder.r, 0, Math.PI * 2);
+  ctx.fillStyle = '#888';
+  ctx.fill();
+}
+
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  update();
+
+  if (boulderVision) {
+    // dark background for contrast
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    drawBoulderVision();
+  } else {
+    drawMountain();
+    drawBoulder();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
